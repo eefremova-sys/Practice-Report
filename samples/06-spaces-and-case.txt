@@ -1,0 +1,6 @@
+# Spaces and mixed case
+ Django == 2.1
+REQUESTS==2.31.0
+Flask == 2.2.4
+  urllib3==2.0.6
+PyYAML == 5.1.2

@@ -1,0 +1,23 @@
+# Large batch demo
+django==2.0
+django==4.2.0
+requests==2.19.0
+requests==2.31.0
+flask==2.2.4
+flask==3.0.0
+jinja2==3.1.5
+jinja2==3.1.6
+werkzeug==3.0.2
+werkzeug==3.0.3
+urllib3==2.0.5
+urllib3==2.0.6
+pillow==10.1.0
+pillow==10.2.0
+pyyaml==5.1.2
+pyyaml==6.0.1
+cryptography==42.0.3
+cryptography==42.0.5
+pip==23.2.1
+pip==24.0
+customlib==1.0
+legacytool==0.9

@@ -1,0 +1,6 @@
+# Invalid lines for parser demo
+django>=2.1
+requests 2.31.0
+flask=2.3.1
+urllib3:2.0.6
+customlib

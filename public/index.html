@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dependency Vulnerability Checker</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="hero">
+        <h1 class="title">Проверка зависимостей на уязвимые версии</h1>
+      </section>
+
+      <section class="panel">
+        <div class="upload-grid">
+          <section class="upload-card">
+            <h2 class="section-heading">Файл для проверки</h2>
+            <p id="projectDescription" class="section-text"></p>
+
+            <form id="uploadForm">
+              <label class="field" for="projectType">
+                <span class="field-label">Тип проекта</span>
+                <select id="projectType" name="projectType" class="project-select">
+                  <option value="python">Python (requirements.txt)</option>
+                  <option value="javascript">JavaScript / React (package.json)</option>
+                </select>
+              </label>
+
+              <input class="file-input" type="file" id="projectFile" name="projectFile" accept=".txt" required />
+
+              <label class="file-picker" for="projectFile">
+                <span class="file-picker-title">Выбрать файл для проверки</span>
+                <span id="fileHelpText" class="file-picker-text"></span>
+                <span id="fileName" class="file-name">Файл пока не выбран</span>
+              </label>
+
+              <div class="actions">
+                <button type="submit">Проверить</button>
+              </div>
+            </form>
+          </section>
+
+          <p id="message" class="message"></p>
+
+          <section id="resultsSection" class="results">
+            <div class="results-header">
+              <div class="results-heading">
+                <h2 class="results-title">Результаты</h2>
+                <span id="resultsMeta" class="results-meta"></span>
+              </div>
+              <div id="resultsSummary" class="results-summary"></div>
+            </div>
+            <div id="resultsList" class="results-grid"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const projectTypeConfig = {
+        python: {
+          description:
+            "Поддерживаются строки формата library==version. Пустые строки и комментарии пропускаются.",
+          fileHelp: "Текстовый файл requirements.txt со списком Python-зависимостей.",
+          emptyLabel: "Файл requirements.txt пока не выбран",
+          accept: ".txt,text/plain"
+        },
+        javascript: {
+          description:
+            "Поддерживается package.json. Проверяются разделы dependencies и devDependencies.",
+          fileHelp: "Файл package.json с зависимостями JavaScript- или React-проекта.",
+          emptyLabel: "Файл package.json пока не выбран",
+          accept: ".json,application/json"
+        }
+      };
+
+      const form = document.getElementById("uploadForm");
+      const projectTypeSelect = document.getElementById("projectType");
+      const projectDescription = document.getElementById("projectDescription");
+      const fileInput = document.getElementById("projectFile");
+      const fileHelpText = document.getElementById("fileHelpText");
+      const fileName = document.getElementById("fileName");
+      const message = document.getElementById("message");
+      const resultsSection = document.getElementById("resultsSection");
+      const resultsMeta = document.getElementById("resultsMeta");
+      const resultsSummary = document.getElementById("resultsSummary");
+      const resultsList = document.getElementById("resultsList");
+
+      projectTypeSelect.addEventListener("change", () => {
+        resetResults();
+        fileInput.value = "";
+        updateProjectTypeUI();
+      });
+
+      fileInput.addEventListener("change", () => {
+        const selectedFile = fileInput.files[0];
+        fileName.textContent = selectedFile ? selectedFile.name : getCurrentProjectConfig().emptyLabel;
+      });
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        resetResults();
+
+        const formData = new FormData(form);
+
+        try {
+          const response = await fetch("/check", {
+            method: "POST",
+            body: formData
+          });
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            showMessage(data.error || "Произошла ошибка при проверке файла.");
+            return;
+          }
+
+          if (!data.results.length) {
+            showMessage("В файле не найдено зависимостей для проверки.");
+            return;
+          }
+
+          resultsSection.style.display = "block";
+          resultsMeta.textContent = `${data.results.length} зависимостей`;
+          renderSummary(data.results);
+
+          data.results.forEach((item) => {
+            resultsList.appendChild(createResultCard(item));
+          });
+        } catch (error) {
+          showMessage("Не удалось отправить файл на сервер.");
+        }
+      });
+
+      updateProjectTypeUI();
+
+      function showMessage(text) {
+        message.textContent = text;
+        message.style.display = "block";
+      }
+
+      function hideMessage() {
+        message.textContent = "";
+        message.style.display = "none";
+      }
+
+      function resetResults() {
+        hideMessage();
+        resultsSection.style.display = "none";
+        resultsMeta.textContent = "";
+        resultsSummary.innerHTML = "";
+        resultsList.innerHTML = "";
+      }
+
+      function getCurrentProjectConfig() {
+        return projectTypeConfig[projectTypeSelect.value] || projectTypeConfig.python;
+      }
+
+      function updateProjectTypeUI() {
+        const config = getCurrentProjectConfig();
+        projectDescription.textContent = config.description;
+        fileHelpText.textContent = config.fileHelp;
+        fileInput.accept = config.accept;
+        fileName.textContent = config.emptyLabel;
+      }
+
+      function getStatusVariant(status) {
+        if (status === "УЯЗВИМО") {
+          return {
+            className: "danger",
+            note: "Найдена в локальной базе уязвимостей."
+          };
+        }
+
+        if (status === "безопасно") {
+          return {
+            className: "safe",
+            note: "Совпадений с уязвимой версией не найдено."
+          };
+        }
+
+        return {
+          className: "warning",
+          note: "Строка не соответствует формату library==version."
+        };
+      }
+
+      function renderSummary(items) {
+        const counts = {
+          danger: 0,
+          safe: 0,
+          warning: 0
+        };
+
+        items.forEach((item) => {
+          const variant = getStatusVariant(item.status);
+          counts[variant.className] += 1;
+        });
+
+        const summaryItems = [
+          { className: "danger", label: "уязвимых", count: counts.danger },
+          { className: "safe", label: "безопасных", count: counts.safe },
+          { className: "warning", label: "со спорным форматом", count: counts.warning }
+        ].filter((item) => item.count > 0);
+
+        summaryItems.forEach((item) => {
+          const badge = document.createElement("span");
+          badge.className = `summary-badge ${item.className}`;
+          badge.textContent = `${item.count} ${item.label}`;
+          resultsSummary.appendChild(badge);
+        });
+      }
+
+      function createResultCard(item) {
+        const variant = getStatusVariant(item.status);
+        const card = document.createElement("article");
+        card.className = `result-card ${variant.className}`;
+
+        const title = document.createElement("h3");
+        title.className = "result-name";
+        title.textContent = item.name;
+
+        const badge = document.createElement("span");
+        badge.className = `result-status ${variant.className}`;
+        badge.textContent = item.status;
+
+        const note = document.createElement("p");
+        note.className = "result-note";
+        note.textContent = variant.note;
+
+        card.append(title, badge, note);
+        return card;
+      }
+    </script>
+  </body>
+</html>
